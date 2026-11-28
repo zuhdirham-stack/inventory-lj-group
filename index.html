@@ -380,7 +380,7 @@
     if (tg) { tg.ready(); tg.expand(); }
 
     const ALL_WAREHOUSES = [
-      { key: "blitar1", wh_id: 1, branch_id: 7, name: "G. Blitar — Lantai 1", desc: "18 item • Telur, Peti & Pakan" },
+      { key: "blitar1", wh_id: 1, branch_id: 7, name: "G. Blitar — Lantai 1", desc: "20 item • Telur, Omega, Peti & Pakan" },
       { key: "blitar2", wh_id: 1, branch_id: 7, name: "G. Blitar — Lantai 2", desc: "6 item Eggtray • Gudang Blitar" },
       { key: "wonoayu", wh_id: 2, branch_id: 4, name: "Tk. Wonoayu", desc: "14 produk outlet • Urutan paling laris" },
       { key: "ketapang", wh_id: 3, branch_id: 5, name: "Tk. Ketapang", desc: "14 produk outlet • Urutan paling laris" },
@@ -615,6 +615,21 @@
       await loadStock();
     };
 
+    function formatFieldLabel(item, fieldName) {
+      const f = String(fieldName || "").toLowerCase();
+      const fm = item && item.formula;
+      if (fm === "15_10_30_16") {
+        if (f === "iket") return "IKET (15 KG)";
+        if (f === "peti") return "PETI (10 KG)";
+        if (f === "tre") return "TRE (30 Btr)";
+        if (f === "butir") return "BUTIR";
+      } else if (fm === "10" || fm === "10_both") {
+        if (f === "iket") return "IKET (10 KG)";
+        if (f === "peti") return "PETI (10 KG)";
+      }
+      return fieldName;
+    }
+
     function calcConverted(item, vals) {
       const inputs = item.inputs || ["qty"];
       const hasAny = inputs.some(f => vals[f] !== undefined && vals[f] !== "");
@@ -622,17 +637,19 @@
       const v = inputs.map(f => Number(vals[f] || 0));
       let res = 0;
       switch (item.formula) {
-        case "15_30_16": res = v[0]*15 + v[1]*30/16 + v[2]/16; break;
-        case "10":       res = v[0]*10; break;
-        case "puyuh":    res = v[0]*10 + v[1] + v[2]/90; break;
-        case "300_30_1": res = v[0]*300 + v[1]*30 + v[2]; break;
-        case "200_20_1": res = v[0]*200 + v[1]*20 + v[2]; break;
-        case "30_1":     res = v[0]*30 + v[1]; break;
-        case "16_1":     res = inputs.length === 3 ? (v[0]*240 + v[1]*30 + v[2]) : (v[0]*16 + v[1]); break;
-        case "70_1":     res = v[0]*70 + v[1]; break;
-        case "100_1":    res = v[0]*100 + v[1]; break;
-        case "sak_kg":   res = v[0]*50 + v[1]; break;
-        default:         res = v[0];
+        case "15_10_30_16": res = Number(vals.iket || 0)*15 + Number(vals.peti || 0)*10 + Number(vals.tre || 0)*30/16 + Number(vals.butir || 0)/16; break;
+        case "15_30_16":    res = v[0]*15 + v[1]*30/16 + v[2]/16; break;
+        case "10":          res = v[0]*10; break;
+        case "10_both":     res = (Number(vals.iket || 0) + Number(vals.peti || 0))*10; break;
+        case "puyuh":       res = v[0]*10 + v[1] + v[2]/90; break;
+        case "300_30_1":    res = v[0]*300 + v[1]*30 + v[2]; break;
+        case "200_20_1":    res = v[0]*200 + v[1]*20 + v[2]; break;
+        case "30_1":        res = v[0]*30 + v[1]; break;
+        case "16_1":        res = inputs.length === 3 ? (v[0]*240 + v[1]*30 + v[2]) : (v[0]*16 + v[1]); break;
+        case "70_1":        res = v[0]*70 + v[1]; break;
+        case "100_1":       res = v[0]*100 + v[1]; break;
+        case "sak_kg":      res = v[0]*50 + v[1]; break;
+        default:            res = v[0];
       }
       return Number(res.toFixed(2));
     }
@@ -640,7 +657,7 @@
     function getEggKgConversionInfo(item, vals, qtyFisik) {
       if (!item || qtyFisik === null || qtyFisik === undefined) return null;
       const f = item.formula;
-      if (f === "15_30_16" || f === "puyuh") {
+      if (f === "15_10_30_16" || f === "15_30_16" || f === "puyuh") {
         const totalKg = Number(Number(qtyFisik).toFixed(2));
         return { totalKg, totalBtr: null, detailText: "" };
       }
@@ -648,7 +665,7 @@
         const totalKg = Number((Number(qtyFisik) / 16).toFixed(2));
         return { totalKg, totalBtr: null, detailText: "" };
       }
-      if (f === "10" && String(item.unit_label || "").toLowerCase() === "kg") {
+      if ((f === "10" || f === "10_both") && String(item.unit_label || "").toLowerCase() === "kg") {
         return { totalKg: Number(Number(qtyFisik).toFixed(2)), totalBtr: null, detailText: "" };
       }
       return null;
@@ -925,7 +942,7 @@
 
       const fieldsHtml = inputs.map((f, fIdx) => `
         <div class="field">
-          <label>${f}</label>
+          <label>${formatFieldLabel(it, f)}</label>
           <input type="number" step="any" min="0" inputmode="decimal"
             enterkeyhint="${fIdx < inputs.length - 1 ? "next" : "next"}"
             data-fidx="${fIdx}"
@@ -943,6 +960,7 @@
             <div>
               <div class="item-name">${it.itemname}</div>
               <div class="item-code">Kode: ${it.itemcode} • Satuan: ${unitLbl || "UNIT"}</div>
+              ${it.target_rule ? `<div style="margin-top:6px; background:#eff6ff; color:#1e40af; border:1px solid #bfdbfe; border-radius:8px; padding:5px 9px; font-size:12px; font-weight:700;">${it.target_rule}</div>` : ""}
             </div>
             ${(showSys && it.qty) ? `<div class="sys-pill">Sistem: ${it.qty}</div>` : `<div class="sys-pill">${stepIdx + 1}/${items.length}</div>`}
           </div>
@@ -1051,7 +1069,7 @@
 
         const fieldsHtml = inputs.map(f => `
           <div class="field">
-            <label>${f}</label>
+            <label>${formatFieldLabel(it, f)}</label>
             <input type="number" step="any" min="0" inputmode="decimal" placeholder="0"
               value="${cur.vals[f] !== undefined ? cur.vals[f] : ""}"
               oninput="onFieldInput(${it._idx}, '${f}', this.value)" />
@@ -1064,6 +1082,7 @@
               <div>
                 <div class="item-name">${it.tag ? it.tag + " · " : ""}${it.itemname}</div>
                 <div class="item-code">Kode: ${it.itemcode} • ID: ${it.item_id}</div>
+                ${it.target_rule ? `<div style="margin-top:6px; background:#eff6ff; color:#1e40af; border:1px solid #bfdbfe; border-radius:8px; padding:4px 8px; font-size:11.5px; font-weight:700;">${it.target_rule}</div>` : ""}
               </div>
               ${(showSys && it.qty) ? `<div class="sys-pill">Sistem: ${it.qty}</div>` : `<div class="sys-pill">${unitLbl || "UNIT"}</div>`}
             </div>
