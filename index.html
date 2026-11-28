@@ -406,7 +406,7 @@
     let items = [];
     let entries = {};
     let photosByIdx = {};
-    const MAX_PHOTOS_PER_SUBMIT = 10;
+    const MAX_PHOTOS_PER_SUBMIT = 30;
     let activeCamStream = null;
     let liveCamTargetIdx = null;
     let liveCamFacing = "environment";
@@ -842,6 +842,13 @@
       return items.filter(it => calcConverted(it, (entries[it._idx] || {}).vals || {}) === null);
     }
 
+    function getItemsMissingPhoto() {
+      return items.filter(it => {
+        const qty = calcConverted(it, (entries[it._idx] || {}).vals || {});
+        return qty !== null && Number(qty) > 0 && !photosByIdx[it._idx];
+      });
+    }
+
     window.markAllUnfilledZeroAndOpenPin = function() {
       const unfilled = getUnfilledItems();
       for (const it of unfilled) {
@@ -904,21 +911,43 @@
             </div>
           `;
         } else {
-          box.innerHTML = `
-            <div class="card game-card" style="text-align:center;">
-              <div style="font-size:36px; margin-bottom:6px;">🎉</div>
-              <div style="font-size:19px; font-weight:800; color:var(--primary); margin-bottom:6px;">Semua ${items.length} Produk Sudah Terisi (100%)!</div>
-              <div style="font-size:14.5px; color:var(--muted); margin-bottom:14px;">
-                Total terisi: <b>${filled.length} item</b> di <b>${currentWh.name}</b>.<br>
-                Klik tombol di bawah untuk langsung membuat <b>Draft Stok Opname Beecloud</b> &amp; kirim laporan ke grup.
+          const missingPh = getItemsMissingPhoto();
+          if (missingPh.length > 0) {
+            const missChips = missingPh.map(u => `
+              <button type="button" class="btn-sec" style="padding:6px 10px; font-size:12.5px; text-align:left; border:1px solid #fca5a5; background:#fef2f2; color:#991b1b;" onclick="goStep(${u._idx})">📷 #${u._idx + 1} ${u.itemname}</button>
+            `).join("");
+            box.innerHTML = `
+              <div class="card game-card" style="border:2px solid #dc2626; background:#fffafa;">
+                <div style="text-align:center; margin-bottom:10px;">
+                  <div style="font-size:32px; margin-bottom:4px;">📸</div>
+                  <div style="font-size:18px; font-weight:800; color:#b91c1c; margin-bottom:4px;">${missingPh.length} Produk Belum Dilampirkan Foto Stok</div>
+                  <div style="font-size:13.5px; color:#4b5563; line-height:1.45;">
+                    Semua item yang berisi stok (&gt; 0) wajib memiliki foto bukti agar data angka dan stok fisik lapangan sinkron. Ketuk produk di bawah untuk mengambil foto:
+                  </div>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-bottom:12px;">
+                  ${missChips}
+                </div>
+                <button type="button" class="btn-submit" style="width:100%; padding:14px; font-size:15px;" onclick="goStep(${missingPh[0]._idx})">📷 Foto Produk #${missingPh[0]._idx + 1} Sekarang</button>
               </div>
-              <button type="button" class="btn-submit" style="width:100%; padding:15px; font-size:16px;" onclick="openPinModal()">🚀 Kirim &amp; Buat Draft Beecloud</button>
-              <div style="display:flex; gap:8px; margin-top:10px;">
-                <button type="button" class="btn-sec" style="flex:1;" onclick="goStep(${items.length - 1})">⬅️ Cek Item Terakhir</button>
-                <button type="button" class="btn-sec" style="flex:1;" onclick="setTab('review')">✅ Lihat Ringkasan</button>
+            `;
+          } else {
+            box.innerHTML = `
+              <div class="card game-card" style="text-align:center;">
+                <div style="font-size:36px; margin-bottom:6px;">🎉</div>
+                <div style="font-size:19px; font-weight:800; color:var(--primary); margin-bottom:6px;">Semua ${items.length} Produk Sudah Terisi (100%)!</div>
+                <div style="font-size:14.5px; color:var(--muted); margin-bottom:14px;">
+                  Total terisi: <b>${filled.length} item</b> di <b>${currentWh.name}</b>.<br>
+                  Klik tombol di bawah untuk langsung membuat <b>Draft Stok Opname Beecloud</b> &amp; kirim laporan ke grup.
+                </div>
+                <button type="button" class="btn-submit" style="width:100%; padding:15px; font-size:16px;" onclick="openPinModal()">🚀 Kirim &amp; Buat Draft Beecloud</button>
+                <div style="display:flex; gap:8px; margin-top:10px;">
+                  <button type="button" class="btn-sec" style="flex:1;" onclick="goStep(${items.length - 1})">⬅️ Cek Item Terakhir</button>
+                  <button type="button" class="btn-sec" style="flex:1;" onclick="setTab('review')">✅ Lihat Ringkasan</button>
+                </div>
               </div>
-            </div>
-          `;
+            `;
+          }
         }
         updateSummary();
         return;
@@ -1020,6 +1049,24 @@
           goStep(unfilled[0]._idx);
           return;
         }
+        const missingPh = getItemsMissingPhoto();
+        if (missingPh.length > 0) {
+          goStep(missingPh[0]._idx);
+          return;
+        }
+      } else {
+        const curIt = items[stepIdx];
+        const curVals = (entries[curIt._idx] && entries[curIt._idx].vals) || {};
+        const curQty = calcConverted(curIt, curVals);
+        if (curQty !== null && Number(curQty) > 0 && !photosByIdx[curIt._idx]) {
+          const pbox = document.getElementById("photo-box-" + curIt._idx);
+          if (pbox) {
+            pbox.innerHTML = renderPhotoControlHtml(curIt, curQty, true);
+            pbox.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+          safeAlert(`📸 Wajib lampirkan foto stok "${curIt.itemname}" terlebih dahulu sebelum Lanjut agar data angka dan fisik lapangan sinkron!`);
+          return;
+        }
       }
       stepIdx = Math.min(items.length, stepIdx + 1);
       renderGameStep(true);
@@ -1112,7 +1159,7 @@
       `).join("");
     }
 
-    function renderPhotoControlHtml(it, qtyFisik) {
+    function renderPhotoControlHtml(it, qtyFisik, highlightErr) {
       const ph = photosByIdx[it._idx];
       if (ph) {
         return `
@@ -1127,11 +1174,23 @@
             </div>
           </div>`;
       }
-      const hint = qtyFisik !== null && Number(qtyFisik) > 0 ? " • Disarankan" : "";
+      const isRequired = qtyFisik !== null && Number(qtyFisik) > 0;
+      if (isRequired) {
+        const boxStyle = highlightErr
+          ? "width:100%; padding:10px 12px; font-size:13.5px; font-weight:800; border:2px solid #dc2626; background:#fef2f2; color:#991b1b;"
+          : "width:100%; padding:10px 12px; font-size:13.5px; font-weight:800; border:1.5px dashed #d97706; background:#fffbeb; color:#92400e;";
+        const label = highlightErr
+          ? "🚨 WAJIB Ambil Foto Stok Sebelum Lanjut!"
+          : "📷 Ambil Foto Stok Langsung (WAJIB Sebelum Lanjut)";
+        return `
+          <button type="button" tabindex="-1" onmousedown="event.preventDefault()" class="btn-sec"
+            style="${boxStyle}"
+            onclick="triggerItemCamera(${it._idx})">${label}</button>`;
+      }
       return `
         <button type="button" tabindex="-1" onmousedown="event.preventDefault()" class="btn-sec"
           style="width:100%; padding:9px 10px; font-size:13px; border:1.5px dashed #8fa996; background:#f8fbf7;"
-          onclick="triggerItemCamera(${it._idx})">📷 Ambil Foto Langsung (Opsional${hint})</button>`;
+          onclick="triggerItemCamera(${it._idx})">📷 Ambil Foto Langsung (Opsional jika stok 0)</button>`;
     }
 
     function stopLiveCameraStream() {
@@ -1303,7 +1362,7 @@
 
     window.triggerItemCamera = function(idx) {
       if (!photosByIdx[idx] && Object.keys(photosByIdx).length >= MAX_PHOTOS_PER_SUBMIT) {
-        safeAlert("Maksimal 10 foto bukti per sesi SO agar pengiriman tetap cepat.");
+        safeAlert("Maksimal 30 foto bukti per sesi SO agar pengiriman tetap cepat.");
         return;
       }
       if (document.activeElement && typeof document.activeElement.blur === "function") {
@@ -1334,10 +1393,10 @@
     function applyWatermarkAndSavePhoto(idx, sourceEl, srcW, srcH) {
       const it = items.find(x => x._idx === idx);
       if (!it) return false;
-      const maxW = 960;
-      const maxH = 1280;
-      let w = srcW || 960;
-      let h = srcH || 720;
+      const maxW = 800;
+      const maxH = 1066;
+      let w = srcW || 800;
+      let h = srcH || 600;
       const ratio = Math.min(maxW / w, maxH / h, 1);
       w = Math.round(w * ratio);
       h = Math.round(h * ratio);
@@ -1382,7 +1441,7 @@
       ctx.font = `${fs3}px sans-serif`;
       ctx.fillText("INVENTORY LJ GROUP • Foto Kamera Langsung", padX, barY + barH * 0.83, w - padX * 2);
 
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.68);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.62);
       photosByIdx[idx] = {
         dataUrl,
         base64: dataUrl.split(",")[1],
@@ -1704,6 +1763,10 @@
           calcEl.innerHTML = cInfo.html || cInfo.text;
         }
       }
+      if (!photosByIdx[idx]) {
+        const pbox = document.getElementById(`photo-box-${idx}`);
+        if (pbox) pbox.innerHTML = renderPhotoControlHtml(item, qtyFisik);
+      }
       updateHud();
       updateSummary();
     };
@@ -1755,6 +1818,7 @@
       const filled = getFilledItems();
       const total = items.length;
       const photoCount = Object.keys(photosByIdx).length;
+      const missingPhotos = getItemsMissingPhoto();
       const photoSuffix = photoCount > 0 ? ` · 📷 ${photoCount} foto` : "";
       const isFull = total > 0 && filled.length >= total;
       const inInputTab = !document.getElementById("viewInput").classList.contains("hidden");
@@ -1762,10 +1826,16 @@
 
       const isLocked = Boolean(currentDailySo && (currentDailySo.locked || Number(currentDailySo.count || 0) >= 2));
 
+      let rightBadgeHtml = `<span style="color:var(--muted); font-size:12px; font-weight:700;">Isi semua dulu</span>`;
+      if (isFull) {
+        rightBadgeHtml = missingPhotos.length > 0
+          ? `<span style="color:#b91c1c; font-size:12px; font-weight:800;">📸 ${missingPhotos.length} item wajib foto</span>`
+          : `<span style="color:var(--ok-text); font-size:12px; font-weight:700;">✅ Penuh — Siap Kirim</span>`;
+      }
+
       document.getElementById("summaryText").innerHTML = isLocked
         ? `<span style="color:#c5221f; font-weight:800;">🔒 Terkunci (2/2) · ${currentWh ? currentWh.name : ""}</span><span style="color:var(--muted); font-size:12px;">Maks 2x/hari</span>`
-        : `<span><strong>${filled.length}/${total}</strong> item terisi${currentWh ? ` · ${currentWh.name}` : ""}${photoSuffix}</span>` +
-          `<span style="color:${isFull ? "var(--ok-text)" : "var(--muted)"}; font-size:12px; font-weight:700;">${isFull ? "✅ Penuh — Siap Kirim" : "Isi semua dulu"}</span>`;
+        : `<span><strong>${filled.length}/${total}</strong> item terisi${currentWh ? ` · ${currentWh.name}` : ""}${photoSuffix}</span>` + rightBadgeHtml;
 
       const stepBox = document.getElementById("frozenStepControls");
       const fullBox = document.getElementById("frozenFullControls");
@@ -1804,6 +1874,21 @@
         setTab("input");
         renderGameStep(false);
         safeAlert(`Masih ada ${items.length - filled.length} produk yang belum diisi (${filled.length}/${items.length}). Tandai 0 terlebih dahulu.`);
+        return;
+      }
+      const missingPhotos = getItemsMissingPhoto();
+      if (missingPhotos.length > 0) {
+        const firstMiss = missingPhotos[0];
+        const firstQty = calcConverted(firstMiss, (entries[firstMiss._idx] && entries[firstMiss._idx].vals) || {});
+        stepIdx = firstMiss._idx;
+        setTab("input");
+        renderGameStep(false);
+        const pbox = document.getElementById("photo-box-" + firstMiss._idx);
+        if (pbox) {
+          pbox.innerHTML = renderPhotoControlHtml(firstMiss, firstQty, true);
+          pbox.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        safeAlert(`📸 Masih ada ${missingPhotos.length} produk berisi stok tanpa foto bukti (mis. "${firstMiss.itemname}"). Wajib lampirkan foto dulu sebelum Kirim Draft!`);
         return;
       }
       document.getElementById("pinErrMsg").classList.add("hidden");
