@@ -321,10 +321,11 @@
         </select>
         <input id="pinCheckerCustom" class="form-ctrl hidden" style="margin-top:6px; margin-bottom:0; padding:10px; font-size:14px;" placeholder="Ketik nama pegawai yang input..." oninput="onCheckerCustomInput(this.value)" />
       </div>
+      <div id="pinUidHint" style="font-size:12.5px; font-weight:700; color:#163828; background:#f0f7e6; border:1px solid #d4e8b4; border-radius:8px; padding:7px 10px; margin-bottom:8px;"></div>
       <div style="font-size:13.5px; color:var(--muted); line-height:1.45; margin-bottom:10px;">
-        Masukkan <b>6 digit angka terakhir</b> nomor HP Telegram (atau 6 digit terakhir ID Telegram) yang Anda pakai untuk mengesahkan pengiriman Draft Stok Opname.
+        Masukkan <b>6 digit ID Telegram</b> (6 digit terakhir atau 6 digit depan) atau <b>6 digit terakhir nomor HP</b> yang terdaftar untuk mengesahkan pengiriman Draft Stok Opname.
       </div>
-      <input id="pin6Input" type="tel" inputmode="numeric" maxlength="6" placeholder="Contoh: 836360"
+      <input id="pin6Input" type="tel" inputmode="numeric" maxlength="20" placeholder="Contoh: 077007"
         style="width:100%; padding:14px; font-size:22px; font-weight:800; letter-spacing:6px; text-align:center; border:2px solid var(--primary); border-radius:12px; margin-bottom:12px;" />
       <div id="pinErrMsg" class="hidden" style="color:var(--danger-text); font-size:13.5px; font-weight:700; margin-bottom:10px; text-align:center;"></div>
       <div style="display:flex; gap:8px;">
@@ -1891,6 +1892,12 @@
         safeAlert(`📸 Masih ada ${missingPhotos.length} produk berisi stok tanpa foto bukti (mis. "${firstMiss.itemname}"). Wajib lampirkan foto dulu sebelum Kirim Draft!`);
         return;
       }
+      const hintEl = document.getElementById("pinUidHint");
+      if (hintEl) {
+        hintEl.innerHTML = USER_ID
+          ? `🆔 ID Telegram Anda: <b>${USER_ID}</b>${USER_ID.length >= 6 ? ` → masukkan <code>${USER_ID.slice(-6)}</code> atau <code>${USER_ID.slice(0, 6)}</code>` : ""}`
+          : "🆔 ID Telegram belum terbaca (buka Mini App melalui bot Telegram)";
+      }
       document.getElementById("pinErrMsg").classList.add("hidden");
       document.getElementById("pin6Input").value = "";
       document.getElementById("pinModal").classList.remove("hidden");
@@ -1903,7 +1910,8 @@
 
     window.confirmAndSubmitDraft = async function() {
       const empName = getActiveCheckerEmployee();
-      const pinVal = document.getElementById("pin6Input").value.trim().replace(/\D/g, "");
+      const rawPinDigits = document.getElementById("pin6Input").value.trim().replace(/\D/g, "");
+      const pinVal = rawPinDigits.length > 6 ? rawPinDigits.slice(-6) : rawPinDigits;
       const errEl = document.getElementById("pinErrMsg");
       if (!empName) {
         errEl.textContent = "Wajib pilih atau ketik nama pegawai yang melakukan hitung stok!";
@@ -1913,7 +1921,7 @@
         return;
       }
       if (pinVal.length !== 6) {
-        errEl.textContent = "Wajib masukkan tepat 6 digit angka!";
+        errEl.textContent = "Wajib masukkan 6 digit angka (6 digit ID Telegram atau 6 digit akhir No. HP)!";
         errEl.classList.remove("hidden");
         return;
       }
@@ -1928,13 +1936,46 @@
         ? `${empName} (via ${CHECKER_NAME})`
         : empName;
 
-      const photosPayload = Object.values(photosByIdx).slice(0, MAX_PHOTOS_PER_SUBMIT).map(ph => ({
-        item_id: ph.item_id,
-        itemname: ph.itemname,
-        base64: ph.base64,
-        captured_at: ph.captured_at,
-        qty_display: ph.qty_display || ""
-      }));
+      const photosPayload = [];
+      const pushedPhotoIdx = new Set();
+      for (const it of filled) {
+        const ph = photosByIdx[it._idx];
+        if (!ph || !ph.base64) continue;
+        pushedPhotoIdx.add(it._idx);
+        photosPayload.push({
+          item_idx: it._idx,
+          pilot_code: it.pilot_code || it.itemcode || "",
+          item_id: it.item_id,
+          itemname: it.itemname,
+          breakdown: it.breakdown || "",
+          qty_fisik: it.qty_fisik,
+          unit_label: it.unit_label || "",
+          qty_display: formatItemQtyDisplay(it, it.qty_fisik, false),
+          note: it.note || "",
+          captured_at: ph.captured_at || "",
+          base64: ph.base64
+        });
+        if (photosPayload.length >= MAX_PHOTOS_PER_SUBMIT) break;
+      }
+      if (photosPayload.length < MAX_PHOTOS_PER_SUBMIT) {
+        for (const [k, ph] of Object.entries(photosByIdx)) {
+          if (pushedPhotoIdx.has(Number(k)) || !ph || !ph.base64) continue;
+          photosPayload.push({
+            item_idx: Number(k),
+            pilot_code: "",
+            item_id: ph.item_id,
+            itemname: ph.itemname,
+            breakdown: "",
+            qty_fisik: null,
+            unit_label: "",
+            qty_display: ph.qty_display || "",
+            note: "",
+            captured_at: ph.captured_at || "",
+            base64: ph.base64
+          });
+          if (photosPayload.length >= MAX_PHOTOS_PER_SUBMIT) break;
+        }
+      }
 
       try {
         const res = await fetch(`${API_BASE}/inventory-submit`, {
