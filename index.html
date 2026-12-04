@@ -153,6 +153,28 @@
     .btn-submit:disabled { opacity: 0.45; cursor: not-allowed; }
     .state-msg { text-align: center; padding: 36px 16px; color: var(--muted); font-size: 15px; }
     .hidden { display: none !important; }
+    details.guide-acc {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      margin-bottom: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.04); overflow: hidden;
+    }
+    details.guide-acc summary {
+      padding: 13px 15px; font-weight: 800; font-size: 15px; color: var(--primary);
+      cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: #fafcf7;
+    }
+    details.guide-acc summary::-webkit-details-marker { display: none; }
+    details.guide-acc summary::after { content: "▾"; font-size: 14px; color: var(--muted); transition: transform 0.2s; }
+    details.guide-acc[open] summary::after { transform: rotate(180deg); }
+    .guide-body { padding: 12px 15px 14px; font-size: 13.8px; line-height: 1.55; color: var(--text); border-top: 1px solid var(--border); }
+    .guide-step { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 9px; }
+    .guide-num {
+      flex-shrink: 0; width: 24px; height: 24px; border-radius: 999px;
+      background: var(--primary); color: var(--accent); font-size: 12.5px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center; margin-top: 1px;
+    }
+    .guide-tbl { width: 100%; border-collapse: collapse; font-size: 12.8px; margin-top: 4px; }
+    .guide-tbl th, .guide-tbl td { border: 1px solid var(--border); padding: 7px 8px; text-align: left; vertical-align: top; }
+    .guide-tbl th { background: #eef2e5; color: var(--primary); font-weight: 800; }
   </style>
 </head>
 <body>
@@ -168,6 +190,7 @@
       <button class="tab-btn hidden" id="tabStock" onclick="setTab('stock')">📊 Audit</button>
       <button class="tab-btn" id="tabReview" onclick="setTab('review')">✅ Review</button>
       <button class="tab-btn" id="tabHistory" onclick="setTab('history')">🕒 Memori 7H</button>
+      <button class="tab-btn" id="tabGuide" onclick="setTab('guide')">📖 Petunjuk</button>
       <button class="tab-btn hidden" id="tabUsers" onclick="setTab('users')">👥 Akses</button>
     </div>
   </div>
@@ -198,8 +221,11 @@
       </div>
 
       <div id="viewWh">
-        <div style="font-size:14px; color:var(--muted); margin-bottom:8px;">
-          Pilih gudang sesuai penempatan akun Anda (produk diurutkan dari yang paling cepat terjual):
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+          <div style="font-size:14px; color:var(--muted);">
+            Pilih gudang sesuai penempatan akun Anda:
+          </div>
+          <button type="button" class="btn-sec" style="padding:6px 10px; font-size:12px; white-space:nowrap;" onclick="setTab('guide')">📖 Cara Pakai</button>
         </div>
         <div class="wh-grid" id="whGrid"></div>
       </div>
@@ -306,6 +332,10 @@
           <div style="font-weight:800; font-size:16px; margin-bottom:8px;">Daftar Akun &amp; Permintaan Baru</div>
           <div id="usersList" class="state-msg">Memuat daftar akses...</div>
         </div>
+      </div>
+
+      <div id="viewGuide" class="hidden">
+        <div id="guideContent"></div>
       </div>
     </div>
   </div>
@@ -498,7 +528,7 @@
 
     window.setTab = function(tab) {
       if (typeof window.closeLiveCamera === "function") window.closeLiveCamera();
-      ["wh", "input", "stock", "review", "history", "users"].forEach(t => {
+      ["wh", "input", "stock", "review", "history", "users", "guide"].forEach(t => {
         const vEl = document.getElementById("view" + t.charAt(0).toUpperCase() + t.slice(1));
         if (vEl) vEl.classList.toggle("hidden", t !== tab);
         const btn = document.getElementById("tab" + t.charAt(0).toUpperCase() + t.slice(1));
@@ -508,8 +538,109 @@
       if (tab === "stock") renderStockOnly();
       if (tab === "history") renderHistory7d();
       if (tab === "users") renderUsersList();
+      if (tab === "guide") renderGuide();
       updateSummary();
     };
+
+    window.goBackFromGuide = function() {
+      if (currentWh) setTab("input");
+      else setTab("wh");
+    };
+
+    function renderGuide() {
+      const box = document.getElementById("guideContent");
+      if (!box) return;
+      const uidStr = USER_ID || "-";
+      const pinEx = USER_ID && USER_ID.length >= 6
+        ? `<code>${USER_ID.slice(-6)}</code> (6 digit terakhir) atau <code>${USER_ID.slice(0, 6)}</code> (6 digit depan)`
+        : `<code>077007</code> / <code>722807</code>`;
+      const isMgr = Boolean(ACCESS && ACCESS.is_admin_or_manager);
+
+      box.innerHTML = `
+        <div class="card" style="background:linear-gradient(135deg,#163828 0%,#22503a 100%); color:#fff; border:none;">
+          <div style="font-size:18px; font-weight:800; color:#d9ed82; margin-bottom:4px;">📖 Buku Petunjuk Stok Opname</div>
+          <div style="font-size:13.5px; color:#dce9df; line-height:1.45; margin-bottom:10px;">
+            Pelajari langkah cepat sambil langsung bekerja. Isian hitungan Anda di tab <b>🎮 Hitung</b> tetap aman dan tidak hilang saat membuka petunjuk ini.
+          </div>
+          <button type="button" class="btn-submit" style="width:100%; background:#d9ed82; color:#163828; padding:11px;" onclick="goBackFromGuide()">
+            ${currentWh ? `🎮 Lanjut Hitung (${currentWh.name})` : "🏪 Pilih Gudang & Mulai Hitung"}
+          </button>
+        </div>
+
+        <details class="guide-acc" open>
+          <summary>🚀 1. Alur Cepat 5 Langkah SO Harian</summary>
+          <div class="guide-body">
+            <div class="guide-step"><div class="guide-num">1</div><div><b>Pilih Gudang &amp; Sesi:</b> Pastikan sesi <b>🌅 SO Pagi</b> (&lt;13:00) atau <b>🌆 SO Sore</b> (&ge;13:00) sesuai. Maksimal <b>2x input/hari</b> per akun per gudang.</div></div>
+            <div class="guide-step"><div class="guide-num">2</div><div><b>Wajib Pilih Pegawai Checker:</b> Pilih nama petugas yang menghitung di dropdown <i>Pegawai yang Input</i> (atau pilih <i>Lainnya</i> untuk ketik nama).</div></div>
+            <div class="guide-step"><div class="guide-num">3</div><div><b>Hitung Fisik Semua Item (100%):</b> Isi sesuai satuan yang tersedia. Barang habis tetap wajib diisi <b>0</b> atau tekan <b>⏭️ Kosong (0)</b>.</div></div>
+            <div class="guide-step"><div class="guide-num">4</div><div><b>Ambil Foto Kamera Langsung:</b> Setiap barang berisi stok (<b>&gt; 0</b>) wajib difoto langsung sebelum tekan <b>Lanjut ➡️</b>.</div></div>
+            <div class="guide-step" style="margin-bottom:0;"><div class="guide-num">5</div><div><b>Kirim Draft &amp; PIN 6 Digit:</b> Tekan <b>🚀 Kirim &amp; Buat Draft</b>, masukkan PIN 6 digit, lalu Draft Beecloud (<code>SN...</code>), Google Sheet &amp; foto laporan per barang otomatis terkirim ke grup Telegram.</div></div>
+          </div>
+        </details>
+
+        <details class="guide-acc">
+          <summary>⚖️ 2. Panduan Satuan &amp; Aturan Khusus Produk</summary>
+          <div class="guide-body">
+            <table class="guide-tbl">
+              <tr><th>Produk</th><th>Satuan &amp; Konversi</th></tr>
+              <tr><td><b>Telur Negeri, Krem, Omega</b></td><td><code>IKET (15 KG)</code> = 15 kg<br><code>PETI (10 KG)</code> = 10 kg<br><code>TRE</code> = 30 butir (1.875 kg)<br><code>BUTIR</code> = 1/16 kg</td></tr>
+              <tr><td><b>Stok WSS</b> *(Blitar Lt.1)*</td><td><code>IKET (10 KG)</code> &amp; <code>PETI (10 KG)</code> (masing-masing 10 kg)</td></tr>
+              <tr><td><b>Telur Puyuh</b></td><td><code>IKET</code> = 10 kg · <code>TRE</code> = 1 kg · 90 butir = 1 kg</td></tr>
+              <tr><td><b>Arab &amp; Bebek Tawar</b></td><td><code>IKET</code> = 300 btr · <code>TRE</code> = 30 btr</td></tr>
+              <tr><td><b>Bebek Asin Mentah / Matang</b></td><td>Mentah: <code>IKET</code> = 200 btr, <code>TRE</code> = 20 btr<br>Matang/AB: <code>TRE</code> = 30 btr</td></tr>
+              <tr><td><b>Telur Bentes (Kgan)</b></td><td><code>KG</code> = 16 butir (laporan tampil dalam <b>KG</b>)</td></tr>
+              <tr><td><b>Eggtray</b></td><td><code>BENDEL</code> = 70 lembar (<i>Jangkrik</i> = 100 lembar/bendel)</td></tr>
+              <tr><td><b>Pakan Curah (Farm)</b></td><td><code>SAK</code> = 50 kg + <code>KG</code></td></tr>
+            </table>
+            <div style="margin-top:10px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:9px 11px; color:#1e3a8a; font-size:13px;">
+              <b>📌 Rule Khusus Blitar Lt. 1 (Kerikan):</b><br>
+              • <b>Telur Kerikan</b> otomatis digabungkan ke stok <b>TELUR NEGERI KREM</b>.<br>
+              • <b>Telur Selesai Kerikan (Sudah Dikeriki)</b> otomatis digabungkan ke stok <b>TELUR AYAM NEGRI (Coklat Biasa)</b>.
+            </div>
+          </div>
+        </details>
+
+        <details class="guide-acc">
+          <summary>📸 3. Aturan Kamera, Watermark &amp; Auto-Save</summary>
+          <div class="guide-body">
+            <ul style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:6px;">
+              <li><b>Foto Langsung (Anti-Galeri):</b> Tekan <b>📷 Ambil Foto Stok Langsung</b>, arahkan ke tumpukan barang dengan cahaya cukup, lalu tekan <b>📸 JEPRET</b> (pakai <b>🔄 Balik</b> untuk ganti kamera).</li>
+              <li><b>Edit Angka Dulu Sebelum Memotret:</b> Watermark otomatis mencetak nama gudang, item, jumlah hitungan, nama checker, &amp; jam WIB pada foto. Jika jumlah diubah belakangan, tekan <b>🔄 Foto Ulang</b> agar watermark sinkron.</li>
+              <li><b>Maksimal 30 Foto/Submit:</b> Item stok <code>0</code> tidak wajib difoto. Foto otomatis dikompresi ringan supaya tetap lancar di sinyal seluler.</li>
+              <li><b>Auto-Save Otomatis di HP:</b> Setiap angka, catatan, checker, &amp; foto tersimpan sementara per hari (WIB). Bila koneksi putus atau halaman tertutup sebelum terkirim, progres otomatis dipulihkan saat gudang dibuka kembali.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="guide-acc">
+          <summary>🔐 4. Verifikasi PIN 6 Digit &amp; Mode Blind Count</summary>
+          <div class="guide-body">
+            <div style="background:#f0f7e6; border:1px solid #d4e8b4; border-radius:9px; padding:8px 10px; margin-bottom:8px; font-size:13px;">
+              🆔 ID Telegram Anda saat ini: <b>${uidStr}</b><br>
+              Anda bisa memakai: ${pinEx}, atau <b>6 digit terakhir No. HP terdaftar</b>.
+            </div>
+            <ul style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:6px;">
+              <li><b>Blind Count:</b> Stok sistem Beecloud disembunyikan saat hitung agar objektif, lalu <b>Selisih Sementara</b> langsung muncul sesudah Draft berhasil disimpan.</li>
+              <li><b>Tindak Lanjut Selisih (🚨):</b> Jika muncul selisih besar setelah kirim, segera cek apakah ada nota jual/beli/mutasi hari ini yang belum diinput ke Beecloud atau tertukar satuan <code>PETI</code>/<code>IKET</code>.</li>
+              <li><b>Memori 7 Hari (🕒 Memori 7H):</b> Gunakan untuk memeriksa riwayat hasil input tim 7 hari ke belakang.</li>
+              ${isMgr ? `<li><b>Khusus Admin/Manajer (👥 Akses):</b> Setujui user <i>pending</i>, atur penempatan gudang, atau tambah akun petugas lapangan baru.</li>` : ""}
+            </ul>
+          </div>
+        </details>
+
+        <details class="guide-acc">
+          <summary>🛠️ 5. Solusi Cepat Jika Terjadi Kendala</summary>
+          <div class="guide-body">
+            <ul style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:7px;">
+              <li><b>Kamera Ditolak / Tidak Muncul:</b> Buka <i>Pengaturan HP → Aplikasi → Telegram → Izin → Kamera → Izinkan</i>, tutup aplikasi kamera lain, lalu tekan <b>🔄 Coba Buka Kamera Lagi</b>.</li>
+              <li><b>PIN 6 Digit Tidak Lolos:</b> Pastikan memakai akun Telegram gudang yang benar, lalu masukkan 6 digit terakhir atau 6 digit depan dari ID yang tertera di modal PIN.</li>
+              <li><b>Timeout / Koneksi Terputus saat Kirim:</b> Jangan tekan Reset. Tunggu sinyal stabil lalu tekan <b>🚀 Kirim Draft</b> kembali (data tetap tersimpan di HP).</li>
+              <li><b>Salah Input Setelah Terkirim:</b> Karena di Beecloud masih berstatus <b>DRAFT (SN...)</b>, hubungi Admin untuk mengedit/menyesuaikan Draft tersebut di Beecloud sebelum disahkan.</li>
+            </ul>
+          </div>
+        </details>
+      `;
+    }
 
     window.toggleGameListMode = function() {
       viewMode = viewMode === "game" ? "list" : "game";
