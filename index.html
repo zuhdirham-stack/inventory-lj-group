@@ -311,8 +311,8 @@
   </div>
 
   <!-- Modal Konfirmasi PIN 6 Digit Sebelum Kirim Draft -->
-  <div id="pinModal" class="hidden" style="position:fixed; inset:0; background:rgba(15,32,24,0.62); z-index:70; display:flex; align-items:center; justify-content:center; padding:16px;">
-    <div class="card" style="width:100%; max-width:400px; border:2px solid var(--primary); padding:18px;">
+  <div id="pinModal" class="hidden" style="position:fixed; inset:0; background:rgba(15,32,24,0.62); z-index:70; display:flex; align-items:flex-start; justify-content:center; padding:14px 14px 220px; overflow-y:auto; -webkit-overflow-scrolling:touch;">
+    <div class="card" style="width:100%; max-width:400px; border:2px solid var(--primary); padding:18px; margin:auto 0;">
       <div style="font-size:18px; font-weight:800; color:var(--primary); margin-bottom:6px;">🔐 Konfirmasi Kirim Draft Beecloud</div>
       <div style="margin-bottom:10px;">
         <label for="pinCheckerSelect" style="display:block; font-size:13px; font-weight:800; color:var(--primary); margin-bottom:4px;">👤 Nama Pegawai Checker (Wajib):</label>
@@ -398,6 +398,7 @@
 
     const nowHour = new Date().getHours();
     document.getElementById("soSession").value = nowHour < 13 ? "SO Pagi" : "SO Sore";
+    document.getElementById("soSession").addEventListener("change", () => saveDraftCache());
 
     let ACCESS = { authorized: false, is_admin_or_manager: false, role: "pending", allowed_keys: [], users: [], daily_counts: {} };
     let visibleWarehouses = [];
@@ -585,6 +586,7 @@
         if (targetInp) targetInp.focus();
       }
       updateCheckerStatusUI();
+      saveDraftCache();
     };
 
     window.onCheckerCustomInput = function(val) {
@@ -594,6 +596,7 @@
         if (el && el.value !== val) el.value = val;
       });
       updateCheckerStatusUI();
+      saveDraftCache();
     };
 
     window.selectWarehouse = async function(whKey) {
@@ -820,7 +823,15 @@
         ACCESS.daily_counts = { ...(ACCESS.daily_counts || {}), [currentWh.key]: Number(currentDailySo.count || 0) };
         renderWarehouseGrid();
         stepIdx = 0;
+        const restoredDraft = restoreDraftCache();
         if (renderDailyBannerAndLock()) return;
+        if (restoredDraft) {
+          const b = document.getElementById("dailyReminderBanner");
+          if (b) {
+            b.classList.remove("hidden");
+            b.innerHTML += `<div style="margin-top:6px; padding-top:6px; border-top:1px dashed rgba(0,0,0,0.18); font-weight:700; color:#163828;">💾 Memulihkan ${restoredDraft.entryCount} isian (${restoredDraft.photoCount} foto) dari sesi sebelumnya yang belum tersimpan.</div>`;
+          }
+        }
         renderGameStep();
         renderList();
         renderStockOnly();
@@ -857,6 +868,7 @@
         const f0 = (it.inputs && it.inputs[0]) || "qty";
         entries[it._idx].vals[f0] = "0";
       }
+      saveDraftCache();
       renderGameStep(false);
       renderList();
       updateSummary();
@@ -1080,6 +1092,7 @@
       if (entries[itemIdx].vals[f0] === undefined || entries[itemIdx].vals[f0] === "") {
         entries[itemIdx].vals[f0] = "0";
       }
+      saveDraftCache();
       nextStep();
     };
 
@@ -1394,10 +1407,10 @@
     function applyWatermarkAndSavePhoto(idx, sourceEl, srcW, srcH) {
       const it = items.find(x => x._idx === idx);
       if (!it) return false;
-      const maxW = 800;
-      const maxH = 1066;
-      let w = srcW || 800;
-      let h = srcH || 600;
+      const maxW = 640;
+      const maxH = 853;
+      let w = srcW || 640;
+      let h = srcH || 480;
       const ratio = Math.min(maxW / w, maxH / h, 1);
       w = Math.round(w * ratio);
       h = Math.round(h * ratio);
@@ -1442,7 +1455,7 @@
       ctx.font = `${fs3}px sans-serif`;
       ctx.fillText("INVENTORY LJ GROUP • Foto Kamera Langsung", padX, barY + barH * 0.83, w - padX * 2);
 
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.62);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.50);
       photosByIdx[idx] = {
         dataUrl,
         base64: dataUrl.split(",")[1],
@@ -1451,6 +1464,7 @@
         itemname: it.itemname,
         qty_display: qtyDisp
       };
+      saveDraftCache();
       const pb = document.getElementById("photo-box-" + idx);
       if (pb) pb.innerHTML = renderPhotoControlHtml(it, qtyFisik);
       if (!document.getElementById("viewReview").classList.contains("hidden")) renderReview();
@@ -1475,6 +1489,7 @@
 
     window.removeItemPhoto = function(idx) {
       delete photosByIdx[idx];
+      saveDraftCache();
       if (viewMode === "game") renderGameStep(false);
       else renderList();
       if (!document.getElementById("viewReview").classList.contains("hidden")) renderReview();
@@ -1506,6 +1521,116 @@
         </div>
       `;
       }).join("");
+    }
+
+    const DRAFT_LOCAL_PREFIX = "ljg_so_draft_v1_";
+
+    function getDraftStorageKey(whKey) {
+      return `${DRAFT_LOCAL_PREFIX}${USER_ID || "anon"}_${whKey || (currentWh ? currentWh.key : "")}`;
+    }
+
+    function saveDraftCache() {
+      if (!currentWh) return;
+      try {
+        const todayIso = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+        const key = getDraftStorageKey(currentWh.key);
+        const basePayload = {
+          date_iso: todayIso,
+          entries,
+          selectedCheckerEmp,
+          customCheckerEmp,
+          soSession: document.getElementById("soSession") ? document.getElementById("soSession").value : "SO Pagi",
+          stepIdx
+        };
+        try {
+          localStorage.setItem(key, JSON.stringify({ ...basePayload, photosByIdx }));
+        } catch (quotaErr) {
+          // If localStorage quota full from many photos, still persist all numeric entries & checker safely
+          localStorage.setItem(key, JSON.stringify({ ...basePayload, photosByIdx: {} }));
+        }
+      } catch (e) {}
+    }
+
+    function clearDraftCache(whKey) {
+      try {
+        const key = getDraftStorageKey(whKey);
+        if (key) localStorage.removeItem(key);
+      } catch (e) {}
+    }
+
+    function restoreDraftCache() {
+      if (!currentWh || !items.length) return null;
+      try {
+        const key = getDraftStorageKey(currentWh.key);
+        const raw = localStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        const todayIso = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+        if (!parsed || parsed.date_iso !== todayIso) {
+          localStorage.removeItem(key);
+          return null;
+        }
+        const savedEntries = parsed.entries && typeof parsed.entries === "object" ? parsed.entries : {};
+        const savedPhotos = parsed.photosByIdx && typeof parsed.photosByIdx === "object" ? parsed.photosByIdx : {};
+        const entryKeys = Object.keys(savedEntries).filter(k => Number(k) < items.length);
+        const photoKeys = Object.keys(savedPhotos).filter(k => Number(k) < items.length && savedPhotos[k] && savedPhotos[k].base64);
+        if (!entryKeys.length && !photoKeys.length && !parsed.selectedCheckerEmp) return null;
+
+        entries = {};
+        for (const k of entryKeys) entries[Number(k)] = savedEntries[k];
+        photosByIdx = {};
+        for (const k of photoKeys) photosByIdx[Number(k)] = savedPhotos[k];
+
+        if (parsed.soSession && document.getElementById("soSession")) {
+          document.getElementById("soSession").value = parsed.soSession;
+        }
+        if (parsed.selectedCheckerEmp) {
+          selectedCheckerEmp = String(parsed.selectedCheckerEmp);
+          customCheckerEmp = String(parsed.customCheckerEmp || "");
+          ["checkerEmpSelect", "pinCheckerSelect"].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = selectedCheckerEmp;
+          });
+          const isOther = selectedCheckerEmp === "__other__";
+          ["checkerEmpCustom", "pinCheckerCustom"].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+              el.value = customCheckerEmp;
+              el.classList.toggle("hidden", !isOther);
+            }
+          });
+          updateCheckerStatusUI();
+        }
+        if (typeof parsed.stepIdx === "number" && parsed.stepIdx >= 0 && parsed.stepIdx <= items.length) {
+          stepIdx = parsed.stepIdx;
+        }
+        return { entryCount: entryKeys.length, photoCount: photoKeys.length };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function shrinkPhotoDataUrl(b64, maxW, quality) {
+      return new Promise(resolve => {
+        try {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const ratio = Math.min(maxW / (img.width || maxW), 1);
+              const w = Math.max(240, Math.round((img.width || maxW) * ratio));
+              const h = Math.max(180, Math.round((img.height || maxW) * ratio));
+              const c = document.createElement("canvas");
+              c.width = w;
+              c.height = h;
+              c.getContext("2d").drawImage(img, 0, 0, w, h);
+              const outUrl = c.toDataURL("image/jpeg", quality);
+              resolve(outUrl.split(",")[1] || b64);
+            } catch (e) { resolve(b64); }
+          };
+          img.onerror = () => resolve(b64);
+          img.src = "data:image/jpeg;base64," + b64;
+        } catch (e) { resolve(b64); }
+      });
     }
 
     const HIST_LOCAL_KEY = "ljg_so_history_7d_v1";
@@ -1770,11 +1895,13 @@
       }
       updateHud();
       updateSummary();
+      saveDraftCache();
     };
 
     window.onNoteInput = function(idx, val) {
       if (!entries[idx]) entries[idx] = { vals: {}, note: "" };
       entries[idx].note = val;
+      saveDraftCache();
     };
 
     window.skipCurrentStep = function() {
@@ -1787,6 +1914,7 @@
       entries = {};
       photosByIdx = {};
       stepIdx = 0;
+      clearDraftCache();
       if (currentWh) {
         if (viewMode === "game") renderGameStep(); else renderList();
       }
@@ -1978,27 +2106,56 @@
       }
 
       try {
-        const res = await fetch(`${API_BASE}/inventory-submit`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            wh_key: currentWh.key,
-            wh_id: currentWh.wh_id,
-            branch_id: currentWh.branch_id,
-            wh_name: currentWh.name,
-            session_label: document.getElementById("soSession").value,
-            checker_employee: empName,
-            checker_name: finalCheckerLabel,
-            user_id: USER_ID,
-            chat_id: CHAT_ID,
-            pin_6: pinVal,
-            photos: photosPayload,
-            items: filled
-          })
-        });
-        const data = await res.json();
-        if (!data.ok) throw new Error(data.message || "Gagal membuat Draft Stok Opname");
+        // Jaga agar total ukuran foto tidak melebihi ~1.1 MB supaya cepat & anti-timeout di sinyal seluler
+        let totalB64Len = photosPayload.reduce((acc, p) => acc + (p.base64 ? p.base64.length : 0), 0);
+        if (totalB64Len > 1150000 && photosPayload.length > 0) {
+          btn.textContent = "Memperkecil ukuran foto...";
+          for (let i = 0; i < photosPayload.length; i++) {
+            photosPayload[i].base64 = await shrinkPhotoDataUrl(photosPayload[i].base64, 520, 0.42);
+          }
+          btn.textContent = "Mengirim ke Beecloud...";
+        }
 
+        const ctrl = new AbortController();
+        const timerId = setTimeout(() => ctrl.abort(), 45000);
+        let res;
+        try {
+          res = await fetch(`${API_BASE}/inventory-submit`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              wh_key: currentWh.key,
+              wh_id: currentWh.wh_id,
+              branch_id: currentWh.branch_id,
+              wh_name: currentWh.name,
+              session_label: document.getElementById("soSession").value,
+              checker_employee: empName,
+              checker_name: finalCheckerLabel,
+              user_id: USER_ID,
+              chat_id: CHAT_ID,
+              pin_6: pinVal,
+              photos: photosPayload,
+              items: filled
+            })
+          });
+        } finally {
+          clearTimeout(timerId);
+        }
+
+        const rawText = await res.text();
+        let data = null;
+        try {
+          data = rawText ? JSON.parse(rawText) : null;
+        } catch (parseErr) {
+          throw new Error(`Server merespons status HTTP ${res.status}. Data input Anda tetap tersimpan di HP — coba tekan Kirim Draft lagi saat sinyal stabil.`);
+        }
+        if (!res.ok && (!data || data.ok !== true)) {
+          throw new Error((data && data.message) || `Gagal terhubung ke server (HTTP ${res.status}). Coba kirim ulang.`);
+        }
+        if (!data || !data.ok) throw new Error((data && data.message) || "Gagal membuat Draft Stok Opname");
+
+        clearDraftCache(currentWh.key);
         if (currentWh) {
           const newCnt = Number(data.daily_count || ((currentDailySo?.count || 0) + 1));
           currentDailySo = { ...(currentDailySo || {}), count: newCnt, locked: newCnt >= 2 };
@@ -2041,7 +2198,12 @@
         closePinModal();
         showVarianceResultScreen(data);
       } catch (err) {
-        errEl.textContent = err.message;
+        const errTxt = (err && err.name === "AbortError")
+          ? "Koneksi timeout (45 detik) saat mengunggah data. Tenang, data input Anda tetap tersimpan — coba tekan Kirim Draft lagi."
+          : ((err && err.message) === "Failed to fetch" || (err && err.message) === "Load failed"
+            ? "Koneksi internet terputus saat mengirim ke server. Data input Anda tetap tersimpan — coba tekan Kirim Draft lagi."
+            : (err && err.message) || "Gagal mengirim Draft Stok Opname");
+        errEl.textContent = errTxt;
         errEl.classList.remove("hidden");
       } finally {
         btn.disabled = false;
