@@ -2369,6 +2369,8 @@
       document.getElementById("navTabs").classList.add("hidden");
       document.getElementById("viewWh").classList.add("hidden");
       document.getElementById("viewReview").classList.add("hidden");
+      document.getElementById("viewHistory").classList.add("hidden");
+      document.getElementById("viewGuide").classList.add("hidden");
       document.getElementById("viewUsers").classList.add("hidden");
       document.getElementById("viewInput").classList.remove("hidden");
       document.getElementById("listContainer").classList.add("hidden");
@@ -2379,24 +2381,27 @@
       const gc = document.getElementById("gameContainer");
       gc.classList.remove("hidden");
       gc.innerHTML = `
-        <div class="card" style="border:2px solid ${hasBigDiff ? "#c5221f" : "#163828"};">
-          <div style="font-size:19px; font-weight:800; color:${hasBigDiff ? "#c5221f" : "#163828"}; margin-bottom:6px;">
-            ${hasBigDiff ? "🚨 Draft Dibuat — Ada Selisih Cukup Besar!" : "✅ Draft Stok Opname Berhasil Dibuat"}
-          </div>
-          <div style="font-size:14px; color:var(--muted); margin-bottom:10px;">
-            No. Draft Beecloud: <b>${data.trxno || "DRAFT"}</b> · Gudang: <b>${data.wh_name || currentWh.name}</b><br>
-            Laporan dikirim ke: <b>${data.tg_group_label || "Grup Telegram"}</b>${Number(data.photo_count || 0) > 0 ? `<br>📷 <b>${data.photo_count} foto bukti</b> ikut dikirim ke grup.` : ""}
+        <div class="card" style="border:2px solid #137333; background:#ffffff;">
+          <div style="background:#e6f4ea; border:1.5px solid #86efac; border-radius:12px; padding:12px 14px; margin-bottom:12px;">
+            <div style="font-size:18px; font-weight:800; color:#137333; margin-bottom:4px;">
+              ✅ Data Stok Opname SUDAH Tersimpan!
+            </div>
+            <div style="font-size:13.5px; color:#14532d; line-height:1.45;">
+              No. Draft Beecloud: <b>${data.trxno || "DRAFT"}</b> · Gudang: <b>${data.wh_name || currentWh.name}</b><br>
+              Terkirim ke Google Sheet &amp; Grup: <b>${data.tg_group_label || "Grup Telegram"}</b>${Number(data.photo_count || 0) > 0 ? ` (📷 <b>${data.photo_count} foto</b>)` : ""}<br>
+              <span style="display:inline-block; margin-top:4px; font-weight:700;">✔️ Proses simpan sudah selesai — Anda tidak perlu kirim ulang.</span>
+            </div>
           </div>
           ${hasBigDiff ? `
-            <div class="calc-row diff-minus" style="margin-bottom:12px; display:block; line-height:1.45;">
-              ⚠️ <b>Perhatian Tim Lapangan:</b> Ditemukan selisih sementara terhadap sistem Beecloud. Mohon cek ulang apakah ada nota penjualan/pembelian belum terinput, salah satuan, atau barang tercecer di gudang!
+            <div style="background:#fff7ed; border:1.5px solid #fdba74; color:#9a3412; border-radius:10px; padding:10px 12px; margin-bottom:12px; font-size:13.5px; line-height:1.45;">
+              ⚠️ <b>Info Audit Selisih (Data Tetap Sudah Tersimpan):</b> Ditemukan selisih sementara &ge; 5 terhadap sistem Beecloud. Mohon cek ulang apakah ada nota jual/beli/mutasi belum terinput atau salah satuan.
             </div>
           ` : ""}
           <div style="font-weight:800; font-size:14.5px; margin-bottom:8px;">Selisih Sementara (Fisik vs Sistem):</div>
           ${rowsHtml}
           <div style="display:flex; gap:8px; margin-top:10px;">
             <button class="btn-sec" style="flex:1;" onclick="document.getElementById('navTabs').classList.remove('hidden'); setTab('history');">🕒 Memori 7 Hari</button>
-            <button class="btn-submit" style="flex:1;" onclick="closeMiniApp()">Selesai &amp; Tutup</button>
+            <button class="btn-submit" style="flex:1;" onclick="closeMiniApp()">✔️ Selesai &amp; Tutup</button>
           </div>
         </div>
       `;
