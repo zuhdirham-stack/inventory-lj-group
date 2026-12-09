@@ -186,6 +186,7 @@
     <div class="sub" id="checkerInfo">Memeriksa hak akses akun...</div>
     <div class="tabs" id="navTabs">
       <button class="tab-btn active" id="tabWh" onclick="setTab('wh')">🏪 Gudang</button>
+      <button class="tab-btn hidden" id="tabIncoming" onclick="setTab('incoming')">📥 Masuk <span id="incomingBadge" class="hidden" style="background:#b91c1c;color:#fff;font-size:10px;padding:1px 6px;border-radius:999px;margin-left:2px;">0</span></button>
       <button class="tab-btn" id="tabInput" onclick="setTab('input')">🎮 Hitung</button>
       <button class="tab-btn hidden" id="tabStock" onclick="setTab('stock')">📊 Audit</button>
       <button class="tab-btn" id="tabReview" onclick="setTab('review')">✅ Review</button>
@@ -305,6 +306,23 @@
         <div id="history7dList" class="state-msg">Memuat memori input 7 hari terakhir...</div>
       </div>
 
+      <div id="viewIncoming" class="hidden">
+        <div class="card" style="background:#f7faf2; border-color:var(--primary);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div>
+              <div style="font-size:17px; font-weight:800; color:var(--primary);">📥 Persetujuan Barang Masuk (Blitar → Outlet)</div>
+              <div id="incomingRoleDesc" style="font-size:13px; color:var(--muted); margin-top:3px; line-height:1.4;">Memeriksa hak persetujuan akun...</div>
+            </div>
+            <button type="button" class="btn-sec" style="padding:8px 11px; font-size:12.5px; white-space:nowrap;" onclick="loadIncomingShipments(false)">🔄 Muat Ulang</button>
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; margin-top:10px; font-size:12.5px; color:var(--muted); cursor:pointer;">
+            <input type="checkbox" id="incomingShowOldChk" onchange="toggleIncomingShowOld(this.checked)" />
+            <span>Tampilkan jadwal lama yang sudah dilewati / diarsipkan</span>
+          </label>
+        </div>
+        <div id="incomingList" class="state-msg">Memuat jadwal kiriman dari Blitar...</div>
+      </div>
+
       <div id="viewUsers" class="hidden">
         <div class="card">
           <div style="font-weight:800; font-size:16px; margin-bottom:8px;">➕ Tambah / Atur Akses Tim Lapangan</div>
@@ -361,6 +379,29 @@
       <div style="display:flex; gap:8px;">
         <button class="btn-sec" style="flex:1;" onclick="closePinModal()">Batal</button>
         <button id="confirmPinBtn" class="btn-submit" style="flex:1.5;" onclick="confirmAndSubmitDraft()">🚀 Kirim Draft</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Persetujuan Barang Masuk Outlet -->
+  <div id="incomingPinModal" class="hidden" style="position:fixed; inset:0; background:rgba(15,32,24,0.62); z-index:72; display:flex; align-items:flex-start; justify-content:center; padding:14px 14px 220px; overflow-y:auto; -webkit-overflow-scrolling:touch;">
+    <div class="card" style="width:100%; max-width:420px; border:2px solid var(--primary); padding:18px; margin:auto 0;">
+      <div style="font-size:18px; font-weight:800; color:var(--primary); margin-bottom:6px;">📥 Konfirmasi Barang Masuk Outlet</div>
+      <div id="incModalSummary" style="background:#f7faf2; border:1px solid #d4e8b4; border-radius:10px; padding:10px; font-size:13px; line-height:1.45; margin-bottom:10px;"></div>
+      <div style="margin-bottom:10px;">
+        <label for="incCheckerSelect" style="display:block; font-size:13px; font-weight:800; color:var(--primary); margin-bottom:4px;">👤 Nama Penerima Barang (Wajib):</label>
+        <select id="incCheckerSelect" class="form-ctrl" style="margin-bottom:0; padding:10px; font-size:14px; font-weight:700;" onchange="onIncCheckerChange(this.value)">
+          <option value="">-- Pilih Nama Penerima --</option>
+        </select>
+        <input id="incCheckerCustom" class="form-ctrl hidden" style="margin-top:6px; margin-bottom:0; padding:10px; font-size:14px;" placeholder="Ketik nama penerima barang..." />
+      </div>
+      <div id="incPinHint" style="font-size:12.5px; font-weight:700; color:#163828; background:#f0f7e6; border:1px solid #d4e8b4; border-radius:8px; padding:7px 10px; margin-bottom:8px;"></div>
+      <input id="incPin6Input" type="tel" inputmode="numeric" maxlength="6" placeholder="Masukkan 6 digit PIN"
+        style="width:100%; padding:14px; font-size:22px; font-weight:800; letter-spacing:6px; text-align:center; border:2px solid var(--primary); border-radius:12px; margin-bottom:12px;" />
+      <div id="incPinErrMsg" class="hidden" style="color:var(--danger-text); font-size:13.5px; font-weight:700; margin-bottom:10px; text-align:center;"></div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn-sec" style="flex:1;" onclick="closeIncomingPinModal()">Batal</button>
+        <button type="button" id="confirmIncBtn" class="btn-submit" style="flex:1.6;" onclick="confirmApproveIncoming()">✅ Setujui Barang Masuk</button>
       </div>
     </div>
   </div>
@@ -441,8 +482,15 @@
     const MAX_PHOTOS_PER_SUBMIT = 30;
     let activeCamStream = null;
     let liveCamTargetIdx = null;
+    let liveCamCustomHandler = null;
     let liveCamFacing = "environment";
     let liveCamRequestToken = 0;
+    let INCOMING_AUTH = { authorized: false, canApprove: false, outlet: null, isMgr: false };
+    let incomingShipments = [];
+    let incomingEdits = {};
+    let incomingPhotosByRef = {};
+    let incomingShowOld = false;
+    let activeIncomingApproveRef = null;
     let viewMode = "game"; // 'game' (default klik lanjut) | 'list'
     let stepIdx = 0;
 
@@ -472,8 +520,16 @@
         document.getElementById("footerBar").classList.remove("hidden");
 
         const isMgr = Boolean(ACCESS.is_admin_or_manager);
+        INCOMING_AUTH = {
+          authorized: Boolean(data.can_approve_incoming || isMgr),
+          canApprove: Boolean(data.can_approve_incoming),
+          outlet: data.incoming_outlet || null,
+          isMgr
+        };
         document.getElementById("tabStock").classList.add("hidden"); // Sistem Beecloud hanya muncul sebagai Selisih Sementara setelah submit
         document.getElementById("tabUsers").classList.toggle("hidden", !isMgr);
+        const tabIncEl = document.getElementById("tabIncoming");
+        if (tabIncEl) tabIncEl.classList.toggle("hidden", !INCOMING_AUTH.authorized);
         document.getElementById("modeLabel").textContent = isMgr ? `Mode: ${ACCESS.role.toUpperCase()} (Blind Count + Akses Tim)` : "Mode: Blind Count (Game Step)";
         document.getElementById("roleBadgeText").textContent = `${CHECKER_NAME} (ID: ${USER_ID})`;
 
@@ -481,6 +537,7 @@
         renderWarehouseGrid();
         getCombinedHistory7d();
         if (isMgr) renderUsersList();
+        if (INCOMING_AUTH.authorized) loadIncomingShipments(true);
 
         const initKey = (params.get("wh_key") || "").toLowerCase();
         if (initKey && ACCESS.allowed_keys.includes(initKey)) {
@@ -528,12 +585,15 @@
 
     window.setTab = function(tab) {
       if (typeof window.closeLiveCamera === "function") window.closeLiveCamera();
-      ["wh", "input", "stock", "review", "history", "users", "guide"].forEach(t => {
+      ["wh", "incoming", "input", "stock", "review", "history", "users", "guide"].forEach(t => {
         const vEl = document.getElementById("view" + t.charAt(0).toUpperCase() + t.slice(1));
         if (vEl) vEl.classList.toggle("hidden", t !== tab);
         const btn = document.getElementById("tab" + t.charAt(0).toUpperCase() + t.slice(1));
         if (btn) btn.classList.toggle("active", t === tab);
       });
+      const fb = document.getElementById("footerBar");
+      if (fb) fb.classList.toggle("hidden", ["incoming", "history", "users", "guide"].includes(tab) || !currentWh);
+      if (tab === "incoming") loadIncomingShipments(false);
       if (tab === "review") renderReview();
       if (tab === "stock") renderStockOnly();
       if (tab === "history") renderHistory7d();
@@ -636,6 +696,18 @@
               <li><b>PIN 6 Digit Tidak Lolos:</b> Pastikan memakai akun Telegram gudang yang benar, lalu masukkan 6 digit terakhir atau 6 digit depan dari ID yang tertera di modal PIN.</li>
               <li><b>Timeout / Koneksi Terputus saat Kirim:</b> Jangan tekan Reset. Tunggu sinyal stabil lalu tekan <b>🚀 Kirim Draft</b> kembali (data tetap tersimpan di HP).</li>
               <li><b>Salah Input Setelah Terkirim:</b> Karena di Beecloud masih berstatus <b>DRAFT (SN...)</b>, hubungi Admin untuk mengedit/menyesuaikan Draft tersebut di Beecloud sebelum disahkan.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="guide-acc">
+          <summary>📥 6. Persetujuan Barang Masuk Outlet (Wonoayu &amp; Ketapang)</summary>
+          <div class="guide-body">
+            <ul style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:7px;">
+              <li><b>1 Akun Resmi Per Outlet:</b> Hanya 1 akun resmi Admin Wonoayu &amp; 1 akun resmi Admin Ketapang yang dapat menekan tombol <b>Setujui Barang Masuk</b> di tab <b>📥 Masuk</b>.</li>
+              <li><b>Boleh Edit Jumlah Fisik:</b> Jika fisik telur diterima pecah/kurang/lebih dari jadwal kirim Blitar, ubah langsung angka diterima sebelum menyetujui.</li>
+              <li><b>Wajib Foto Kamera Bongkar:</b> Lampirkan minimal 1 foto langsung kondisi barang saat bongkar sebelum memasukkan PIN 6 digit.</li>
+              <li><b>Kunci Draft Antar Usaha Blitar:</b> Tim Admin Blitar di Mini App Trading baru terbuka tombol pembuatan Draft Penjualan &amp; Pembelian setelah Admin Outlet menyetujui kiriman di sini.</li>
             </ul>
           </div>
         </details>
@@ -1408,15 +1480,15 @@
       stopLiveCameraStream();
       liveCamTargetIdx = idx;
 
-      const it = items.find(x => x._idx === idx);
+      const it = liveCamCustomHandler ? null : items.find(x => x._idx === idx);
       const titleEl = document.getElementById("liveCamTitle");
       const subEl = document.getElementById("liveCamSubtitle");
       const capBtn = document.getElementById("liveCamCaptureBtn");
       const modalEl = document.getElementById("liveCamModal");
       const videoEl = document.getElementById("liveCamVideo");
 
-      if (titleEl) titleEl.textContent = `📷 ${it ? it.itemname : "Kamera Langsung"}`;
-      if (subEl) subEl.textContent = `${currentWh ? currentWh.name : "Stok Opname"} • Watermark WIB otomatis`;
+      if (titleEl) titleEl.textContent = liveCamCustomHandler ? liveCamCustomHandler.title : `📷 ${it ? it.itemname : "Kamera Langsung"}`;
+      if (subEl) subEl.textContent = liveCamCustomHandler ? liveCamCustomHandler.subtitle : `${currentWh ? currentWh.name : "Stok Opname"} • Watermark WIB otomatis`;
       updateLiveCamFacingBadge();
 
       if (capBtn) {
@@ -1530,14 +1602,13 @@
       liveCamRequestToken++;
       stopLiveCameraStream();
       liveCamTargetIdx = null;
+      liveCamCustomHandler = null;
       const modalEl = document.getElementById("liveCamModal");
       if (modalEl) modalEl.classList.add("hidden");
       setLiveCamStatus("", false);
     };
 
-    function applyWatermarkAndSavePhoto(idx, sourceEl, srcW, srcH) {
-      const it = items.find(x => x._idx === idx);
-      if (!it) return false;
+    function renderWatermarkPhotoDataUrl(sourceEl, srcW, srcH, topLine, midLine, bottomLine) {
       const maxW = 640;
       const maxH = 853;
       let w = srcW || 640;
@@ -1552,15 +1623,6 @@
       const ctx = canvas.getContext("2d");
       ctx.drawImage(sourceEl, 0, 0, w, h);
 
-      const cur = entries[idx] || { vals: {}, note: "" };
-      const qtyFisik = calcConverted(it, cur.vals || {});
-      const qtyDisp = qtyFisik !== null ? formatItemQtyDisplay(it, qtyFisik, false) : "";
-      const empName = getActiveCheckerEmployee() || CHECKER_NAME;
-      const soSess = document.getElementById("soSession").value || "SO";
-      const nowObj = new Date();
-      const waktuWib = nowObj.toLocaleString("id-ID", { timeZone: "Asia/Jakarta" });
-      const jamWib = nowObj.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" });
-
       const barH = Math.max(84, Math.round(h * 0.16));
       const barY = h - barH;
       ctx.fillStyle = "rgba(15, 32, 24, 0.80)";
@@ -1574,19 +1636,48 @@
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#d8f8a8";
       ctx.font = `bold ${fs1}px sans-serif`;
-      const l1 = `🏪 ${currentWh ? currentWh.name : ""} • ${it.itemname}${qtyDisp ? " (" + qtyDisp + ")" : ""}`;
-      ctx.fillText(l1, padX, barY + barH * 0.25, w - padX * 2);
+      ctx.fillText(topLine, padX, barY + barH * 0.25, w - padX * 2);
 
       ctx.fillStyle = "#ffffff";
       ctx.font = `bold ${fs2}px sans-serif`;
-      const l2 = `👤 ${empName} • 🕒 ${waktuWib} WIB • ${soSess}`;
-      ctx.fillText(l2, padX, barY + barH * 0.56, w - padX * 2);
+      ctx.fillText(midLine, padX, barY + barH * 0.56, w - padX * 2);
 
       ctx.fillStyle = "#cce5d5";
       ctx.font = `${fs3}px sans-serif`;
-      ctx.fillText("INVENTORY LJ GROUP • Foto Kamera Langsung", padX, barY + barH * 0.83, w - padX * 2);
+      ctx.fillText(bottomLine, padX, barY + barH * 0.83, w - padX * 2);
 
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.50);
+      return canvas.toDataURL("image/jpeg", 0.50);
+    }
+
+    function applyWatermarkAndSavePhoto(idx, sourceEl, srcW, srcH) {
+      const nowObj = new Date();
+      const waktuWib = nowObj.toLocaleString("id-ID", { timeZone: "Asia/Jakarta" });
+      const jamWib = nowObj.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" });
+
+      if (liveCamCustomHandler && typeof liveCamCustomHandler.onSave === "function") {
+        const dataUrl = renderWatermarkPhotoDataUrl(
+          sourceEl, srcW, srcH,
+          liveCamCustomHandler.topLine || liveCamCustomHandler.title || "Barang Masuk Outlet",
+          `👤 ${liveCamCustomHandler.actor || CHECKER_NAME} • 🕒 ${waktuWib} WIB`,
+          "INVENTORY LJ GROUP • Foto Bongkar Barang"
+        );
+        liveCamCustomHandler.onSave(dataUrl, dataUrl.split(",")[1], jamWib);
+        return true;
+      }
+
+      const it = items.find(x => x._idx === idx);
+      if (!it) return false;
+      const cur = entries[idx] || { vals: {}, note: "" };
+      const qtyFisik = calcConverted(it, cur.vals || {});
+      const qtyDisp = qtyFisik !== null ? formatItemQtyDisplay(it, qtyFisik, false) : "";
+      const empName = getActiveCheckerEmployee() || CHECKER_NAME;
+      const soSess = document.getElementById("soSession").value || "SO";
+      const dataUrl = renderWatermarkPhotoDataUrl(
+        sourceEl, srcW, srcH,
+        `🏪 ${currentWh ? currentWh.name : ""} • ${it.itemname}${qtyDisp ? " (" + qtyDisp + ")" : ""}`,
+        `👤 ${empName} • 🕒 ${waktuWib} WIB • ${soSess}`,
+        "INVENTORY LJ GROUP • Foto Kamera Langsung"
+      );
       photosByIdx[idx] = {
         dataUrl,
         base64: dataUrl.split(",")[1],
@@ -2368,6 +2459,8 @@
       document.getElementById("footerBar").classList.add("hidden");
       document.getElementById("navTabs").classList.add("hidden");
       document.getElementById("viewWh").classList.add("hidden");
+      const vInc = document.getElementById("viewIncoming");
+      if (vInc) vInc.classList.add("hidden");
       document.getElementById("viewReview").classList.add("hidden");
       document.getElementById("viewHistory").classList.add("hidden");
       document.getElementById("viewGuide").classList.add("hidden");
@@ -2415,6 +2508,417 @@
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && activeCamStream) closeLiveCamera();
     });
+
+    // =========================================================================
+    // PERSETUJUAN BARANG MASUK OUTLET (WONOAYU & KETAPANG -> ADMIN BLITAR)
+    // =========================================================================
+    function escHtmlSafe(s) {
+      return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    }
+
+    window.toggleIncomingShowOld = function(checked) {
+      incomingShowOld = Boolean(checked);
+      loadIncomingShipments(false);
+    };
+
+    window.loadIncomingShipments = async function(silent) {
+      const listEl = document.getElementById("incomingList");
+      const descEl = document.getElementById("incomingRoleDesc");
+      const badgeEl = document.getElementById("incomingBadge");
+      if (descEl) {
+        if (INCOMING_AUTH.canApprove && INCOMING_AUTH.outlet) {
+          const nm = INCOMING_AUTH.outlet === "ketapang" ? "Tk. Ketapang" : "Tk. Wonoayu";
+          descEl.innerHTML = `✅ Akun Resmi Penyetuju: <b>${nm}</b> (ID <code>${USER_ID}</code>). Anda berhak mengedit jumlah fisik diterima, foto bongkar, dan menyetujui barang masuk.`;
+        } else if (INCOMING_AUTH.isMgr) {
+          descEl.innerHTML = `👁️ Mode Pantau Admin/Manajer: Hanya <b>1 akun Wonoayu</b> (<code>7228077007</code>) &amp; <b>1 akun Ketapang</b> (<code>7124873939</code>) yang dapat menekan tombol Setujui Barang Masuk.`;
+        }
+      }
+      if (!silent && listEl) {
+        listEl.innerHTML = `<div class="state-msg">⏳ Memuat jadwal kiriman dari Blitar...</div>`;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/inventory-incoming`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "list",
+            user_id: USER_ID,
+            include_skipped: incomingShowOld
+          })
+        });
+        const data = await res.json();
+        if (!data || data.ok === false) {
+          if (listEl && !silent) listEl.innerHTML = `<div class="card" style="color:var(--danger-text);">${escHtmlSafe(data?.message || data?.error || "Gagal memuat kiriman.")}</div>`;
+          return;
+        }
+        incomingShipments = Array.isArray(data.shipments) ? data.shipments : [];
+        const pendingCnt = incomingShipments.filter(s => s.status === "PENDING_OUTLET").length;
+        if (badgeEl) {
+          badgeEl.textContent = String(pendingCnt);
+          badgeEl.classList.toggle("hidden", pendingCnt <= 0);
+        }
+        renderIncomingList();
+      } catch (err) {
+        if (listEl && !silent) listEl.innerHTML = `<div class="card" style="color:var(--danger-text);">Gagal memuat barang masuk: ${escHtmlSafe(err.message)}</div>`;
+      }
+    };
+
+    function getIncomingEditState(sh) {
+      if (!incomingEdits[sh.ref]) {
+        incomingEdits[sh.ref] = {
+          items: (sh.items || []).map(it => ({
+            ...it,
+            receivedQty: Number(it.receivedQty ?? it.qty ?? it.sentQty ?? 0),
+            unit: it.unit || "IKET"
+          })),
+          note: sh.receiptNote || ""
+        };
+      }
+      return incomingEdits[sh.ref];
+    }
+
+    window.stepIncomingQty = function(ref, idx, delta) {
+      const sh = incomingShipments.find(x => x.ref === ref);
+      if (!sh) return;
+      const st = getIncomingEditState(sh);
+      const it = st.items[idx];
+      if (!it) return;
+      const next = Math.max(0, Number((Number(it.receivedQty || 0) + delta).toFixed(2)));
+      it.receivedQty = next;
+      const inp = document.getElementById(`inc-qty-${ref}-${idx}`);
+      if (inp) inp.value = next;
+      renderIncomingList();
+    };
+
+    window.setIncomingQty = function(ref, idx, val) {
+      const sh = incomingShipments.find(x => x.ref === ref);
+      if (!sh) return;
+      const st = getIncomingEditState(sh);
+      const it = st.items[idx];
+      if (!it) return;
+      const num = Math.max(0, Number(val || 0));
+      it.receivedQty = Number.isFinite(num) ? Number(num.toFixed(2)) : 0;
+      const diffEl = document.getElementById(`inc-diff-${ref}-${idx}`);
+      if (diffEl) {
+        const diff = Number((it.receivedQty - Number(it.sentQty || 0)).toFixed(2));
+        diffEl.textContent = diff === 0 ? "✓ Sesuai" : `⚠️ Selisih ${diff > 0 ? "+" : ""}${diff}`;
+        diffEl.style.background = diff === 0 ? "#e6f4ea" : "#fef3c7";
+        diffEl.style.color = diff === 0 ? "#137333" : "#92400e";
+      }
+    };
+
+    window.setIncomingNote = function(ref, val) {
+      const sh = incomingShipments.find(x => x.ref === ref);
+      if (!sh) return;
+      getIncomingEditState(sh).note = String(val || "");
+    };
+
+    window.triggerIncomingCamera = function(ref) {
+      const sh = incomingShipments.find(x => x.ref === ref);
+      if (!sh) return;
+      const photos = incomingPhotosByRef[ref] || [];
+      if (photos.length >= 5) {
+        safeAlert("Maksimal 5 foto bongkar barang per kiriman.");
+        return;
+      }
+      if (document.activeElement && typeof document.activeElement.blur === "function") {
+        document.activeElement.blur();
+      }
+      liveCamCustomHandler = {
+        title: `📷 Foto Bongkar — ${sh.ref}`,
+        subtitle: `${sh.outlet_name} • ${sh.armada || "Armada Blitar"}`,
+        topLine: `📥 ${sh.outlet_name} • ${sh.ref} (${sh.dispatch_code || "-"})`,
+        actor: CHECKER_NAME,
+        onSave: function(dataUrl, base64, jamWib) {
+          if (!incomingPhotosByRef[ref]) incomingPhotosByRef[ref] = [];
+          incomingPhotosByRef[ref].push({ dataUrl, base64, captured_at: jamWib });
+          renderIncomingList();
+        }
+      };
+      liveCamFacing = "environment";
+      startLiveCamera("incoming:" + ref);
+    };
+
+    window.removeIncomingPhoto = function(ref, pIdx) {
+      const arr = incomingPhotosByRef[ref] || [];
+      arr.splice(pIdx, 1);
+      incomingPhotosByRef[ref] = arr;
+      renderIncomingList();
+    };
+
+    window.skipOldIncoming = async function(ref) {
+      const sh = incomingShipments.find(x => x.ref === ref);
+      if (!sh || !sh.dispatch_id) return;
+      if (!confirm(`Lewati jadwal kiriman lama ${sh.dispatch_code} (${sh.trxdate}) agar tidak muncul lagi di antrian?`)) return;
+      try {
+        const res = await fetch(`${API_BASE}/inventory-incoming`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "skip",
+            dispatch_id: sh.dispatch_id,
+            stop_order: sh.stop_order,
+            outlet: sh.outlet,
+            user_id: USER_ID,
+            checker_name: CHECKER_NAME
+          })
+        });
+        const data = await res.json();
+        if (!data || data.ok === false) {
+          safeAlert(data?.error || data?.message || "Gagal melewati jadwal.");
+          return;
+        }
+        loadIncomingShipments(false);
+      } catch (e) {
+        safeAlert("Error: " + e.message);
+      }
+    };
+
+    window.onIncCheckerChange = function(val) {
+      const customEl = document.getElementById("incCheckerCustom");
+      if (customEl) customEl.classList.toggle("hidden", val !== "__CUSTOM__");
+    };
+
+    window.openIncomingApproveModal = function(ref) {
+      const sh = incomingShipments.find(x => x.ref === ref);
+      if (!sh) return;
+      if (!INCOMING_AUTH.canApprove || INCOMING_AUTH.outlet !== sh.outlet) {
+        safeAlert(`⛔ Hanya akun resmi Admin ${sh.outlet_name} yang berhak menyetujui kiriman ini.`);
+        return;
+      }
+      const photos = incomingPhotosByRef[ref] || [];
+      if (photos.length < 1) {
+        safeAlert("📷 Wajib ambil minimal 1 foto kamera bongkar barang terlebih dahulu sebelum menyetujui!");
+        return;
+      }
+      activeIncomingApproveRef = ref;
+      const editSt = getIncomingEditState(sh);
+      const diffCount = editSt.items.filter(it => Number(it.receivedQty || 0) !== Number(it.sentQty || 0)).length;
+
+      const sumEl = document.getElementById("incModalSummary");
+      if (sumEl) {
+        sumEl.innerHTML =
+          `<b>${escHtmlSafe(sh.outlet_name)}</b> • <code>${escHtmlSafe(sh.ref)}</code><br>` +
+          `🚚 ${escHtmlSafe(sh.dispatch_code)} • ${escHtmlSafe(sh.armada)} (${escHtmlSafe(sh.sopir)})<br>` +
+          `📦 ${editSt.items.length} jenis barang • 📷 <b>${photos.length} foto bongkar</b>` +
+          (diffCount > 0 ? `<br><span style="color:#92400e;font-weight:700;">⚠️ Terdapat ${diffCount} item selisih jumlah fisik vs surat jalan Blitar (tetap dicatat sesuai fisik diterima).</span>` : "");
+      }
+
+      const sel = document.getElementById("incCheckerSelect");
+      const cust = document.getElementById("incCheckerCustom");
+      if (sel) {
+        const list = STAFF_BY_WH[sh.outlet] || [CHECKER_NAME];
+        sel.innerHTML = `<option value="">-- Pilih Nama Penerima --</option>` +
+          list.map(n => `<option value="${escHtmlSafe(n)}">${escHtmlSafe(n)}</option>`).join("") +
+          `<option value="__CUSTOM__">✏️ Lainnya (Ketik Nama)</option>`;
+        sel.value = list[0] || "";
+        if (cust) cust.classList.add("hidden");
+      }
+      const hint = document.getElementById("incPinHint");
+      if (hint) hint.innerHTML = `🆔 Akun Resmi: <b>${escHtmlSafe(CHECKER_NAME)}</b> (<code>${USER_ID}</code>)<br>Masukkan PIN 6 digit akun outlet Anda.`;
+      const pinInp = document.getElementById("incPin6Input");
+      if (pinInp) pinInp.value = "";
+      const errEl = document.getElementById("incPinErrMsg");
+      if (errEl) { errEl.textContent = ""; errEl.classList.add("hidden"); }
+      document.getElementById("incomingPinModal")?.classList.remove("hidden");
+    };
+
+    window.closeIncomingPinModal = function() {
+      activeIncomingApproveRef = null;
+      document.getElementById("incomingPinModal")?.classList.add("hidden");
+    };
+
+    window.confirmApproveIncoming = async function() {
+      const sh = incomingShipments.find(x => x.ref === activeIncomingApproveRef);
+      if (!sh) return;
+      const selVal = document.getElementById("incCheckerSelect")?.value || "";
+      const custVal = (document.getElementById("incCheckerCustom")?.value || "").trim();
+      const checkerName = selVal === "__CUSTOM__" ? custVal : selVal;
+      const pin6 = (document.getElementById("incPin6Input")?.value || "").replace(/\D/g, "");
+      const errEl = document.getElementById("incPinErrMsg");
+      const btn = document.getElementById("confirmIncBtn");
+
+      if (!checkerName) {
+        if (errEl) { errEl.textContent = "Pilih atau isi nama penerima barang terlebih dahulu."; errEl.classList.remove("hidden"); }
+        return;
+      }
+      if (pin6.length !== 6) {
+        if (errEl) { errEl.textContent = "PIN wajib 6 digit angka."; errEl.classList.remove("hidden"); }
+        return;
+      }
+
+      const editSt = getIncomingEditState(sh);
+      const photos = (incomingPhotosByRef[sh.ref] || []).map(p => ({ base64: p.base64, captured_at: p.captured_at }));
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Mengirim Persetujuan..."; }
+      if (errEl) errEl.classList.add("hidden");
+
+      try {
+        const res = await fetch(`${API_BASE}/inventory-incoming`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "approve",
+            ref: sh.ref,
+            dispatch_id: sh.dispatch_id,
+            stop_order: sh.stop_order,
+            outlet: sh.outlet,
+            user_id: USER_ID,
+            checker_name: checkerName,
+            pin_6: pin6,
+            items: editSt.items,
+            receipt_note: editSt.note,
+            photos,
+            dispatch_meta: {
+              code: sh.dispatch_code,
+              trxdate: sh.trxdate,
+              armada: sh.armada,
+              sopir: sh.sopir
+            }
+          })
+        });
+        const data = await res.json();
+        if (!data || data.ok === false) {
+          if (errEl) { errEl.textContent = data?.message || data?.error || "Gagal menyetujui barang masuk."; errEl.classList.remove("hidden"); }
+          if (btn) { btn.disabled = false; btn.textContent = "✅ Setujui Barang Masuk"; }
+          return;
+        }
+        closeIncomingPinModal();
+        delete incomingPhotosByRef[sh.ref];
+        safeAlert(`✅ Barang Masuk ${sh.ref} disetujui!\nTim Admin Blitar sekarang terbuka untuk membuat Draft Penjualan & Pembelian Antar Usaha di Mini App Trading.`);
+        loadIncomingShipments(false);
+      } catch (err) {
+        if (errEl) { errEl.textContent = "Koneksi gagal: " + err.message; errEl.classList.remove("hidden"); }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "✅ Setujui Barang Masuk"; }
+      }
+    };
+
+    function renderIncomingList() {
+      const el = document.getElementById("incomingList");
+      if (!el) return;
+      if (!incomingShipments.length) {
+        el.innerHTML = `<div class="card" style="text-align:center; color:var(--muted); padding:22px 14px;">Belum ada jadwal barang masuk dari Blitar untuk outlet Anda saat ini.</div>`;
+        return;
+      }
+
+      el.innerHTML = incomingShipments.map(sh => {
+        const editSt = getIncomingEditState(sh);
+        const photos = incomingPhotosByRef[sh.ref] || [];
+        const canEditApprove = sh.status === "PENDING_OUTLET" && INCOMING_AUTH.canApprove && INCOMING_AUTH.outlet === sh.outlet;
+        const isApproved = sh.status === "APPROVED_OUTLET" || sh.status === "DRAFTED";
+
+        const badgeColor = sh.status === "DRAFTED" ? "background:#e6f4ea;color:#137333;"
+          : (sh.status === "APPROVED_OUTLET" ? "background:#dcfce7;color:#166534;"
+          : (sh.status === "SKIPPED_OLD" ? "background:#eef2f6;color:#475569;" : "background:#fef3c7;color:#92400e;"));
+        const badgeLabel = sh.status === "DRAFTED" ? "✅ Sudah Draft Beecloud"
+          : (sh.status === "APPROVED_OUTLET" ? "🔓 Disetujui Outlet (Siap Draft Blitar)"
+          : (sh.status === "SKIPPED_OLD" ? "⏭️ Dilewati" : "⏳ Menunggu Cek Fisik Outlet"));
+
+        const itemsHtml = editSt.items.map((it, idx) => {
+          const sentQ = Number(it.sentQty || 0);
+          const recQ = Number(it.receivedQty ?? sentQ);
+          const diff = Number((recQ - sentQ).toFixed(2));
+          if (canEditApprove) {
+            return `
+              <div style="border:1px solid #e1e8d9; border-radius:12px; padding:10px; margin-top:8px; background:#fcfdf9;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+                  <div>
+                    <div style="font-size:14px; font-weight:800; color:var(--text);">${escHtmlSafe(it.name)}</div>
+                    <div style="font-size:12px; color:var(--muted); margin-top:2px;">Kirim Blitar: <b>${sentQ} ${escHtmlSafe(it.unit)}</b></div>
+                  </div>
+                  <span id="inc-diff-${escHtmlSafe(sh.ref)}-${idx}" style="font-size:11.5px; font-weight:800; padding:3px 8px; border-radius:999px; ${diff === 0 ? "background:#e6f4ea;color:#137333;" : "background:#fef3c7;color:#92400e;"}">
+                    ${diff === 0 ? "✓ Sesuai" : `⚠️ Selisih ${diff > 0 ? "+" : ""}${diff}`}
+                  </span>
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; padding-top:8px; border-top:1px dashed #e1e8d9;">
+                  <span style="font-size:12.5px; font-weight:700; color:var(--primary);">Fisik Diterima (${escHtmlSafe(it.unit)}):</span>
+                  <div style="display:flex; align-items:center; gap:5px;">
+                    <button type="button" class="btn-sec" style="padding:5px 11px; font-size:15px; font-weight:800;" onclick="stepIncomingQty('${escHtmlSafe(sh.ref)}', ${idx}, -1)">−</button>
+                    <input type="number" step="0.01" min="0" id="inc-qty-${escHtmlSafe(sh.ref)}-${idx}" value="${recQ}"
+                      oninput="setIncomingQty('${escHtmlSafe(sh.ref)}', ${idx}, this.value)"
+                      style="width:78px; text-align:center; border:1.5px solid #cbd5e1; border-radius:8px; padding:6px; font-size:14px; font-weight:800;" />
+                    <button type="button" class="btn-sec" style="padding:5px 11px; font-size:15px; font-weight:800;" onclick="stepIncomingQty('${escHtmlSafe(sh.ref)}', ${idx}, 1)">+</button>
+                  </div>
+                </div>
+              </div>
+            `;
+          }
+          return `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 9px; margin-top:6px; border-radius:9px; background:#f8faf6; font-size:12.5px;">
+              <div>
+                <b>${escHtmlSafe(it.name)}</b>
+                <div style="font-size:11.5px; color:var(--muted);">Kirim: ${sentQ} ${escHtmlSafe(it.unit)}</div>
+              </div>
+              <span style="font-weight:800; color:${diff === 0 ? "#137333" : "#92400e"};">${recQ} ${escHtmlSafe(it.unit)}${diff !== 0 ? ` (${diff > 0 ? "+" : ""}${diff})` : ""}</span>
+            </div>
+          `;
+        }).join("");
+
+        const eggLine = (sh.eggtray && (sh.eggtray.ikat > 0 || sh.eggtray.lbr > 0))
+          ? `<div style="font-size:12px; color:#1e40af; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:6px 9px; margin-top:8px;">🧺 Info Eggtray Naik: <b>${sh.eggtray.ikat} ikat + ${sh.eggtray.lbr} lbr</b> (${escHtmlSafe(sh.eggtray.type)})</div>`
+          : "";
+
+        let actionBlock = "";
+        if (canEditApprove) {
+          const thumbs = photos.map((p, pIdx) => `
+            <div style="position:relative; width:64px; height:64px; border-radius:8px; overflow:hidden; border:1.5px solid #137333;">
+              <img src="${p.dataUrl}" style="width:100%; height:100%; object-fit:cover;" />
+              <button type="button" onclick="removeIncomingPhoto('${escHtmlSafe(sh.ref)}', ${pIdx})" style="position:absolute; top:2px; right:2px; background:rgba(0,0,0,0.75); color:#fff; border:none; border-radius:999px; width:18px; height:18px; font-size:11px; cursor:pointer;">✕</button>
+            </div>
+          `).join("");
+
+          actionBlock = `
+            <div style="margin-top:10px;">
+              <input class="form-ctrl" style="margin-bottom:8px; font-size:13px; padding:9px 10px;" placeholder="Catatan bongkar / pecah / selisih (opsional)..."
+                value="${escHtmlSafe(editSt.note)}" oninput="setIncomingNote('${escHtmlSafe(sh.ref)}', this.value)" />
+              <div style="background:#f8faf6; border:1px dashed ${photos.length > 0 ? "#137333" : "#d97706"}; border-radius:10px; padding:10px; margin-bottom:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <span style="font-size:12.5px; font-weight:800; color:${photos.length > 0 ? "#137333" : "#92400e"};">📷 Foto Kamera Bongkar (${photos.length}/5 wajib &ge; 1)</span>
+                  <button type="button" class="btn-sec" style="padding:7px 11px; font-size:12.5px; font-weight:800; background:#163828; color:#d9ed82;" onclick="triggerIncomingCamera('${escHtmlSafe(sh.ref)}')">📸 Ambil Foto</button>
+                </div>
+                ${photos.length > 0 ? `<div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">${thumbs}</div>` : `<div style="font-size:11.5px; color:#92400e; margin-top:5px;">Wajib foto langsung fisik barang saat bongkar sebelum klik Setujui.</div>`}
+              </div>
+              <div style="display:flex; gap:8px;">
+                ${sh.is_legacy_old && sh.dispatch_id ? `<button type="button" class="btn-sec" style="flex:0.8; font-size:12.5px;" onclick="skipOldIncoming('${escHtmlSafe(sh.ref)}')">⏭️ Lewati Lama</button>` : ""}
+                <button type="button" class="btn-submit" style="flex:1.6;" onclick="openIncomingApproveModal('${escHtmlSafe(sh.ref)}')">✅ Setujui Barang Masuk</button>
+              </div>
+            </div>
+          `;
+        } else if (isApproved) {
+          actionBlock = `
+            <div style="margin-top:9px; background:#f0f7e6; border:1px solid #86efac; border-radius:10px; padding:9px 11px; font-size:12.5px; color:#14532d; line-height:1.45;">
+              ✅ <b>Disetujui:</b> ${escHtmlSafe(sh.verifiedBy || "Admin Outlet")} ${sh.approvedAt ? `(${escHtmlSafe(sh.approvedAt)})` : ""} • 📷 ${Number(sh.photoCount || 0)} foto<br>
+              ${sh.receiptNote ? `📝 Catatan: <i>${escHtmlSafe(sh.receiptNote)}</i><br>` : ""}
+              ${sh.salesDraftId ? `🧾 Draft Beecloud: <code>${escHtmlSafe(sh.salesDraftId)}</code> &amp; <code>${escHtmlSafe(sh.purchaseDraftId)}</code>` : `🔓 Tim Admin Blitar kini terbuka untuk membuat Draft Penjualan &amp; Pembelian di Mini App Trading.`}
+            </div>
+          `;
+        } else if (sh.status === "PENDING_OUTLET") {
+          actionBlock = `
+            <div style="margin-top:9px; background:#fff7ed; border:1px solid #fed7aa; border-radius:10px; padding:8px 10px; font-size:12px; color:#9a3412;">
+              🔒 Menunggu persetujuan <b>1 akun resmi Admin ${escHtmlSafe(sh.outlet_name)}</b>.${sh.is_legacy_old && sh.dispatch_id && INCOMING_AUTH.isMgr ? ` <button type="button" class="btn-sec" style="padding:4px 8px; font-size:11.5px; margin-left:6px;" onclick="skipOldIncoming('${escHtmlSafe(sh.ref)}')">⏭️ Lewati Lama</button>` : ""}
+            </div>
+          `;
+        }
+
+        return `
+          <div class="card" style="${sh.is_legacy_old && sh.status === "PENDING_OUTLET" ? "border-style:dashed;" : ""}">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+              <div>
+                <div style="font-size:15px; font-weight:800; color:var(--primary);">${escHtmlSafe(sh.outlet_name)} • <code>${escHtmlSafe(sh.ref)}</code></div>
+                <div style="font-size:12px; color:var(--muted); margin-top:2px;">
+                  🚚 ${escHtmlSafe(sh.dispatch_code)} • ${escHtmlSafe(sh.trxdate)} ${sh.is_legacy_old ? `<span style="background:#eef2f6;color:#475569;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:700;">Jadwal Lama</span>` : `<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:700;">Aktif</span>`}<br>
+                  🚛 ${escHtmlSafe(sh.armada)} • Sopir: <b>${escHtmlSafe(sh.sopir)}</b>
+                </div>
+              </div>
+              <span style="font-size:11px; font-weight:800; padding:4px 8px; border-radius:999px; white-space:nowrap; ${badgeColor}">${badgeLabel}</span>
+            </div>
+            ${itemsHtml}
+            ${eggLine}
+            ${actionBlock}
+          </div>
+        `;
+      }).join("");
+    }
 
     initAccess();
   </script>
