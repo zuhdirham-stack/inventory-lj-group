@@ -2719,7 +2719,12 @@
         if (cust) cust.classList.add("hidden");
       }
       const hint = document.getElementById("incPinHint");
-      if (hint) hint.innerHTML = `🆔 Akun Resmi: <b>${escHtmlSafe(CHECKER_NAME)}</b> (<code>${USER_ID}</code>)<br>Masukkan PIN 6 digit akun outlet Anda.`;
+      if (hint) {
+        const ex = USER_ID && USER_ID.length >= 6
+          ? ` (<code>${USER_ID.slice(-6)}</code> / <code>${USER_ID.slice(0, 6)}</code> / PIN terdaftar)`
+          : "";
+        hint.innerHTML = `🆔 Akun Resmi: <b>${escHtmlSafe(CHECKER_NAME)}</b> (<code>${USER_ID}</code>)<br>Masukkan 6 digit PIN outlet${ex}.`;
+      }
       const pinInp = document.getElementById("incPin6Input");
       if (pinInp) pinInp.value = "";
       const errEl = document.getElementById("incPinErrMsg");
